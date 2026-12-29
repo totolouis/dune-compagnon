@@ -1,8 +1,10 @@
 import Foundation
 import simd
 
-let cellW = 128, cellH = 104, groundY = 8, originX = 66
-let SS = 4
+let cellW = 80, cellH = 65, groundY = 5, originX = 41
+/// Cat-space units covered by one sprite pixel.
+let unitsPerPixel: Float = 1.6
+private let SS = 6
 
 struct Bitmap {
     var w: Int, h: Int
@@ -14,143 +16,87 @@ struct Bitmap {
     }
 }
 
+/// Flat areas of colour. Each one has four tones and nothing in between.
+enum Ink: Int, CaseIterable { case white, coat, saddle, dark, grey, stripe, earInner, red, black }
+
 struct Renderer {
-    let pal: Palette
-    let ramp: [V3]
-    private var white: V3 { mix(pal["cream"], V3(1, 0.985, 0.96), 0.6) }
+    private let tones: [[V3]]
+    private let outline = V3(0.17, 0.13, 0.16)
+    private let blue: V3, pink: V3
 
     init(_ p: Palette) {
-        pal = p
-        let white = mix(p["cream"], V3(1, 0.985, 0.96), 0.6)
-        // Fixed colour table shared by all frames, so nothing flickers between frames:
-        // every coat colour in 7 light levels, shadows leaning cool, lights leaning warm.
-        var r: [V3] = []
-        for n in ["cream", "beige", "saddle", "stripe", "mask", "face", "tan", "nose", "iris", "tail", "ear", "paw", "leg"] {
-            for i in 0..<7 {
-                let t = Float(i) / 6, l = mix(0.38, 1.18, t)
-                r.append(simd_clamp(p[n] * l * mix(V3(0.93, 0.95, 1.1), V3(1.03, 1.0, 0.95), t), V3.zero, V3(repeating: 1)))
+        func ramp(_ c: V3, _ l: [Float] = [0.60, 0.80, 1.0, 1.10]) -> [V3] {
+            let shift = [V3(0.94, 0.92, 1.10), V3(0.98, 0.97, 1.04), V3(1, 1, 1), V3(1.01, 1, 0.97)]
+            return zip(l, shift).map { simd_clamp(c * $0 * $1, V3.zero, V3(repeating: 1)) }
+        }
+        let white = mix(p["cream"], V3(1, 0.985, 0.95), 0.7)
+        tones = Ink.allCases.map { ink in
+            switch ink {
+            case .white: return ramp(white, [0.68, 0.85, 1.0, 1.05])
+            case .coat: return ramp(mix(p["beige"], p["saddle"], 0.25) * 1.04)
+            case .saddle: return ramp(mix(p["saddle"], p["beige"], 0.3))
+            case .dark: return ramp(p["tail"] * 1.12, [0.72, 1.0, 1.35, 1.6])
+            case .grey: return ramp(mix(p["face"], p["leg"], 0.5) * 0.98)
+            case .stripe: return ramp(mix(p["tail"], p["mask"], 0.25), [0.8, 0.95, 1.1, 1.2])
+            case .earInner: return ramp(mix(p["ear"], p["nose"], 0.5))
+            case .red: return ramp(V3(0.86, 0.15, 0.17))
+            case .black: return ramp(V3(0.16, 0.12, 0.15))
             }
         }
-        for i in 0..<6 { r.append(white * mix(0.55, 1.1, Float(i) / 5)) }
-        for i in 0..<5 { r.append(V3(0.78, 0.1, 0.12) * mix(0.45, 1.2, Float(i) / 4)) }
-        r += [V3(0.99, 0.98, 0.96), V3(0.05, 0.05, 0.08), V3(0.42, 0.60, 0.76), V3(0.62, 0.80, 0.92), V3(0.29, 0.44, 0.6)]
-        ramp = r
+        blue = V3(0.32, 0.68, 0.98)
+        pink = simd_min(p["nose"] * 1.08, V3(1, 1, 1))
     }
 
-    // MARK: colour
+    // MARK: which ink goes where
 
-    private func furColor(_ pr: Prim, _ p: V3, _ n: V3, _ m: Model) -> V3 {
+    private func ink(_ pr: Prim, _ p: V3, _ n: V3, _ m: Model) -> Ink {
         let q = pr.basis.local(p - pr.a)
-        let streak = noise(V3(q.x * 0.16, q.y * 0.75, q.z * 0.75) + 40)
-        let blotch = noise(p * 0.13 + 9)
+        let tuft = noise(V3(q.x * 0.12, q.y * 0.3, q.z * 0.3) + 40) - 0.5
+        let len = max(length(pr.b - pr.a), 0.01)
         switch pr.mat {
         case .body:
-            let up = n.y + (blotch - 0.5) * 0.7 + (streak - 0.5) * 0.8
-            let c = mix(pal["cream"], pal["beige"], step01(-0.6, 0.0, up))
-            return mix(c, pal["saddle"], step01(0.0, 0.85, up) * 0.85)
-        case .chest:
-            return mix(white, pal["beige"], step01(0.45, 1.1, n.y + (streak - 0.5) * 0.6) * 0.7) * mix(0.92, 1.06, streak)
+            let up = n.y + tuft * 0.5
+            return up > 0.55 ? .saddle : up > -0.35 ? .coat : .white
+        case .chest: return n.y + tuft * 0.5 > 0.8 ? .coat : .white
         case .leg:
-            let len = max(length(pr.b - pr.a), 0.01)
             let u = mix(pr.u0, pr.u1, sat(q.x / len))
-            var c = mix(pal["cream"], pal["leg"], step01(0.1, 0.45, u))
-            let band = step01(0.35, 0.8, sin(u * 27 + 0.6 + (streak - 0.5) * 1.2)) * step01(0.3, 0.45, u)
-            c = mix(c, pal["mask"], band * 0.95)
-            return mix(c, pal["paw"], step01(0.82, 0.93, u) * 0.9)
-        case .paw:
-            return pal["paw"] * mix(0.82, 1.05, streak)
+            if u > 0.84 { return .saddle }
+            return u > 0.42 && sin(u * 24 + 0.4) > 0.35 ? .saddle : .coat
+        case .paw: return .saddle
         case .tail:
-            let u = mix(pr.u0, pr.u1, sat(q.x / max(length(pr.b - pr.a), 0.01))) + (streak - 0.5) * 0.25
-            let c = mix(pal["beige"], pal["saddle"], step01(0.0, 0.3, u))
-            return mix(c, pal["tail"], step01(0.22, 0.62, u)) * mix(0.85, 1.25, streak)
+            let u = mix(pr.u0, pr.u1, sat(q.x / len)) + tuft * 0.2
+            return u < 0.12 ? .coat : u < 0.3 ? .saddle : .dark
         case .ear:
-            let e = p - pr.a, len = length(pr.b - pr.a)
-            let along = dot(e, pr.basis.x) / len, across = abs(dot(e, pr.basis.y)) / max(5 * (1 - along), 0.4)
-            let front = dot(n, pr.basis.z)
-            let inner = step01(0.15, 0.45, front) * (1 - step01(0.5, 0.75, across)) * (1 - step01(0.7, 0.9, along))
-            return mix(pal["mask"] * 0.85, mix(pal["ear"], pal["nose"], 0.42), inner)
-        case .nose: return pal["nose"] * 1.08
-        case .toyRed:
-            return noise(p * 0.9) > 0.62 ? V3(0.96, 0.92, 0.88) : V3(0.8, 0.1, 0.12)
-        case .toyBlack: return V3(0.08, 0.08, 0.1)
-        case .head: return headColor(p, m, streak)
+            let along = dot(p - pr.a, pr.basis.x) / len
+            let across = abs(dot(p - pr.a, pr.basis.y)) / max(5 * (1 - along), 0.4)
+            return dot(n, pr.basis.z) > 0.3 && across < 0.62 && along < 0.72 ? .earInner : .stripe
+        case .nose: return .white
+        case .toyRed: return .red
+        case .toyBlack: return .black
+        case .head:
+            let h = m.headB.local(p - m.headC) / headScale, az = abs(h.z)
+            if h.x < -4 { return .coat }
+            if h.x > 5.5, h.y < -1.6, az < 5 { return .white }                          // muzzle
+            if h.y < -5.5 { return .white }                                             // chin
+            if h.y > 3.8, az < 6.6, cos(az * 1.5) > 0.3 { return .stripe }               // forehead "M"
+            if az > 6.4, h.x < 5.5, abs(h.y + 0.2 + h.x * 0.25) < 0.9 { return .stripe } // cheek stripe
+            return .grey
         }
-    }
-
-    private func headColor(_ p: V3, _ m: Model, _ streak: Float) -> V3 {
-        let h = m.headB.local(p - m.headC) / headScale
-        let az = abs(h.z)
-        var c = mix(pal["face"], pal["leg"], 0.45)
-        // back of the head melts into the pale neck
-        c = mix(pal["beige"], c, step01(-6, 0, h.x))
-        // dark mask: around and beside the eyes
-        let maskD = length(V3(0, (h.y - 0.6) * 0.8, az - 5.5))
-        c = mix(c, pal["mask"], (1 - step01(2.5, 6.5, maskD)) * step01(0, 4, h.x) * 0.75)
-        // cheek stripes, sweeping back from the eye
-        let cheek = step01(0.45, 0.9, sin((h.y + h.x * 0.35) * 1.25 + 0.8)) * step01(6.5, 8, az) * (1 - step01(3, 5, h.y))
-        c = mix(c, pal["mask"] * 0.8, cheek * 0.8)
-        // forehead "M" stripes
-        let st = step01(0.25, 0.75, cos(az * 1.85 + 0.15)) * step01(3.6, 5, h.y) * step01(-5, -1, h.x) * (1 - step01(6.4, 7.4, az))
-        c = mix(c, pal["stripe"], st * 0.88)
-        // tan nose bridge
-        c = mix(c, pal["tan"], (1 - step01(1.2, 2.8, az)) * step01(6, 8, h.x) * (1 - step01(1.5, 3.6, h.y)))
-        // pale muzzle and chin
-        let muz = step01(7.4, 9, h.x) * (1 - step01(-2.6, -1.4, h.y)) * (1 - step01(4.2, 5.6, az))
-        c = mix(c, mix(pal["cream"], V3(1, 1, 1), 0.35), muz)
-        if h.y < -5 { c = mix(c, pal["cream"], step01(-5, -6.5, h.y)) }
-        // mouth line
-        let ml = abs(h.y - (-4.9 + 0.75 * abs(az - 1.7) * (az < 3.4 ? 1 : 0)))
-        if h.x > 8.4, az < 3.6, ml < 0.42 { c = pal["stripe"] }
-        if h.x > 9, az < 0.38, h.y < -2.6, h.y > -4.6 { c = pal["mask"] }
-        if m.pose.mouth > 0, h.x > 7.6 {
-            let d = V3(0, (h.y + 5.9) / (0.4 + 1.5 * m.pose.mouth), h.z / 1.7)
-            if length(d) < 1 { c = V3(0.55, 0.2, 0.22) }
-        }
-        // eyes
-        if h.x > 3 {
-            let ex = az - 4.7, ey = h.y - 1.5 - ex * 0.12
-            let o = m.pose.eye
-            if o < 0.25 {
-                let curve = m.pose.happy ? 0.9 - 0.16 * ex * ex : -0.7 + 0.14 * ex * ex
-                if abs(ex) < 2.9, abs(ey - curve) < 0.62 { c = pal["stripe"] * 0.8 }
-            } else {
-                let rx: Float = 2.75, ry = 2.65 * o
-                let d = length(V3(ex / rx, ey / ry, 0))
-                if d < 1.32 { c = pal["stripe"] * 0.7 }
-                if d < 1 {
-                    let g = m.pose.gaze * (h.z > 0 ? 1 : -1)
-                    c = ey > 0.9 ? V3(0.29, 0.44, 0.6) : (ey < -0.7 ? V3(0.62, 0.80, 0.92) : V3(0.42, 0.60, 0.76))
-                    if length(V3((ex - g) / 1.3, ey / 1.75, 0)) < 1 { c = V3(0.05, 0.05, 0.08) }
-                    let hx = (h.z > 0 ? 1 : -1) * ex + 0.9
-                    if abs(hx) < 0.75, abs(ey - 1.1 * o) < 0.75 { c = V3(0.99, 0.98, 0.96) }
-                }
-            }
-        }
-        return c * mix(0.94, 1.05, streak)
-    }
-
-    private func isEye(_ p: V3, _ m: Model) -> Bool {
-        let h = m.headB.local(p - m.headC) / headScale
-        guard h.x > 3, m.pose.eye >= 0.25 else { return false }
-        let ex = abs(h.z) - 4.7, ey = h.y - 1.5 - ex * 0.12
-        return length(V3(ex / 2.75, ey / (2.65 * m.pose.eye), 0)) < 1
     }
 
     // MARK: ray marching
 
+    private struct Hit { var ink: Ink, light: Float, depth: Float }
+
     func render(_ pose: Pose) -> Bitmap {
-        let m = build(pose)
+        let m = build(pose), U = unitsPerPixel
         let e = rad(9), yaw = rad(pose.viewYaw)
         func toCat(_ v: V3) -> V3 { V3(v.x * cos(yaw) + v.z * sin(yaw), v.y, -v.x * sin(yaw) + v.z * cos(yaw)) }
         let right = toCat(V3(1, 0, 0)), up = toCat(V3(0, cos(e), -sin(e))), fwd = toCat(V3(0, -sin(e), -cos(e)))
-        let key = normalize(toCat(V3(-0.35, 0.85, 0.65))), rim = normalize(toCat(V3(0.7, 0.5, -0.6)))
-        let W = cellW * SS, H = cellH * SS
-        var hi = [SIMD4<Float>](repeating: .zero, count: W * H)
-        var depth = [Float](repeating: .infinity, count: W * H)
-        var ids = [Int16](repeating: -1, count: W * H)
-        let tile = 16
+        let key = normalize(toCat(V3(-0.35, 0.85, 0.6)))
+        let W = cellW * SS
 
-        func scene(_ p: V3, _ list: [Int]) -> (Float, Int) {
+        func scene(_ p: V3, _ list: [Int], fur: Bool) -> (Float, Int) {
             var d: Float = 200, best: Float = 1e9, id = 0, fl: Float = 0
             for i in list {
                 let pr = m.prims[i], di = pr.dist(p)
@@ -159,111 +105,134 @@ struct Renderer {
                 d = mix(d, di, h) - pr.k * h * (1 - h)
                 fl = mix(fl, pr.fluff, h)
             }
-            if d < 5, fl > 0.05 {
+            // Fur only shapes the silhouette: a few big tufts, never surface noise.
+            if fur, d < 5, fl > 0.6 {
                 let pr = m.prims[id], q = pr.basis.local(p - pr.a)
-                let n = noise(V3(q.x * 0.17 + pr.u0 * 8, q.y * 0.55, q.z * 0.55))
-                d -= fl * (n * 1.7 - 0.75)
+                let ragged: Float = pr.mat == .tail ? 1.5 : 1
+                d -= fl * ragged * (noise(V3(q.x * 0.14 + pr.u0 * 6, q.y * 0.3, q.z * 0.3)) * 1.5 - 0.65)
             }
             return (d, id)
         }
 
-        hi.withUnsafeMutableBufferPointer { hb in depth.withUnsafeMutableBufferPointer { db in ids.withUnsafeMutableBufferPointer { ib in
-            nonisolated(unsafe) let hb = hb, db = db, ib = ib
-            DispatchQueue.concurrentPerform(iterations: H / tile) { ty in
-                for tx in 0..<W / tile {
-                    let cx = (Float(tx * tile) + Float(tile) / 2) / Float(SS) - Float(originX)
-                    let cy = Float(cellH - groundY) - (Float(ty * tile) + Float(tile) / 2) / Float(SS)
+        var rows = [[Hit?]](repeating: [], count: cellH)
+        rows.withUnsafeMutableBufferPointer { rb in
+            nonisolated(unsafe) let rb = rb
+            DispatchQueue.concurrentPerform(iterations: cellH) { cy in
+                var row = [Hit?](repeating: nil, count: W * SS)
+                for cx in 0..<cellW {
+                    let mx = (Float(cx) + 0.5 - Float(originX)) * U, my = (Float(cellH - groundY - cy) - 0.5) * U
                     let list = m.prims.indices.filter {
-                        let pr = m.prims[$0], cc = pr.centre
-                        let dx = dot(cc, right) - cx, dy = dot(cc, up) - cy
-                        return sqrt(dx * dx + dy * dy) < pr.bound + pr.fluff * 1.2 + pr.k + 4
+                        let pr = m.prims[$0], c = pr.centre
+                        let dx = dot(c, right) - mx, dy = dot(c, up) - my
+                        return sqrt(dx * dx + dy * dy) < pr.bound + pr.fluff * 1.2 + pr.k + 3
                     }
                     if list.isEmpty { continue }
-                    for y in ty * tile..<(ty + 1) * tile { for x in tx * tile..<(tx + 1) * tile {
-                        let sx = (Float(x) + 0.5) / Float(SS) - Float(originX)
-                        let sy = Float(cellH - groundY) - (Float(y) + 0.5) / Float(SS)
+                    for j in 0..<SS { for i in 0..<SS {
+                        let sx = mx + ((Float(i) + 0.5) / Float(SS) - 0.5) * U, sy = my - ((Float(j) + 0.5) / Float(SS) - 0.5) * U
                         let o = right * sx + up * sy - fwd * 60
                         var t: Float = 0, hit = -1
                         for _ in 0..<90 {
-                            let (d, i) = scene(o + fwd * t, list)
-                            if d < 0.06 { hit = i; break }
-                            t += d * 0.75
+                            let (d, k) = scene(o + fwd * t, list, fur: true)
+                            if d < 0.08 { hit = k; break }
+                            t += d * 0.8
                             if t > 125 { break }
                         }
                         if hit < 0 { continue }
-                        let p = o + fwd * t
-                        let h: Float = 0.45
-                        let n = normalize(V3(
-                            scene(p + V3(h, 0, 0), list).0 - scene(p - V3(h, 0, 0), list).0,
-                            scene(p + V3(0, h, 0), list).0 - scene(p - V3(0, h, 0), list).0,
-                            scene(p + V3(0, 0, h), list).0 - scene(p - V3(0, 0, h), list).0))
-                        var c = furColor(m.prims[hit], p, n, m)
-                        if !(m.prims[hit].mat == .head && isEye(p, m)) {
-                            let ao = sat(0.35 + 0.65 * scene(p + n * 5, list).0 / 5)
-                            let dif = sat(dot(n, key) * 0.62 + 0.38)
-                            let l = 0.40 + 0.72 * dif * mix(0.6, 1, ao) + 0.22 * pow(sat(dot(n, rim)), 2)
-                            c = c * l * mix(V3(0.92, 0.94, 1.1), V3(1.02, 1, 0.97), sat(l))
-                        }
-                        hb[y * W + x] = SIMD4(c, 1); db[y * W + x] = t; ib[y * W + x] = Int16(hit)
+                        let p = o + fwd * t, h: Float = 0.8
+                        func f(_ v: V3) -> Float { scene(p + v, list, fur: false).0 }
+                        let n = normalize(V3(f(V3(h, 0, 0)) - f(V3(-h, 0, 0)), f(V3(0, h, 0)) - f(V3(0, -h, 0)), f(V3(0, 0, h)) - f(V3(0, 0, -h))))
+                        let ao = sat(0.3 + 0.7 * f(n * 5) / 5)
+                        row[(j * cellW + cx) * SS + i] = Hit(ink: ink(m.prims[hit], p, n, m), light: (dot(n, key) * 0.5 + 0.5) * mix(0.72, 1, ao), depth: t)
                     } }
                 }
+                rb[cy] = row
             }
-        } } }
-        return pixelate(hi, depth, m, right: right, up: up, fwd: fwd)
+        }
+        return draw(rows, m, right: right, up: up, fwd: fwd)
     }
 
-    // MARK: down to sprite pixels
+    // MARK: down to pixels
 
-    private func nearest(_ c: V3) -> V3 {
-        var best = ramp[0], bd = Float.infinity
-        for r in ramp { let d = r - c, w = (d * d * V3(0.9, 1.4, 0.7)).sum(); if w < bd { bd = w; best = r } }
-        return best
-    }
+    private func draw(_ rows: [[Hit?]], _ m: Model, right: V3, up: V3, fwd: V3) -> Bitmap {
+        struct Cell { var ink: Ink, tone: Int, depth: Float }
+        var g = [Cell?](repeating: nil, count: cellW * cellH)
+        func at(_ x: Int, _ y: Int) -> Cell? { x < 0 || y < 0 || x >= cellW || y >= cellH ? nil : g[y * cellW + x] }
 
-    private func pixelate(_ hi: [SIMD4<Float>], _ depth: [Float], _ m: Model, right: V3, up: V3, fwd: V3) -> Bitmap {
-        var b = Bitmap(cellW, cellH)
-        var z = [Float](repeating: .infinity, count: cellW * cellH)
-        let bayer: [Float] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
+        // One ink and one tone per pixel: the majority wins, nothing is blended.
         for y in 0..<cellH { for x in 0..<cellW {
-            var s = V3.zero, n: Float = 0, zz: Float = 0
+            var votes = [Int](repeating: 0, count: Ink.allCases.count), n = 0, l: Float = 0, z: Float = 0
             for j in 0..<SS { for i in 0..<SS {
-                let k = (y * SS + j) * cellW * SS + x * SS + i
-                if hi[k].w > 0 { s += V3(hi[k].x, hi[k].y, hi[k].z); n += 1; zz += depth[k] }
+                guard let h = rows[y][(j * cellW + x) * SS + i] else { continue }
+                votes[h.ink.rawValue] += 1; n += 1; l += h.light; z += h.depth
             } }
-            guard n >= Float(SS * SS) * 0.45 else { continue }
-            let c = s / n + (bayer[(y & 3) * 4 + (x & 3)] / 16 - 0.47) * 0.035
-            b[x, y] = SIMD4(nearest(c), 1); z[y * cellW + x] = zz / n
+            guard n * 2 >= SS * SS else { continue }
+            l /= Float(n)
+            let k = Ink(rawValue: votes.firstIndex(of: votes.max()!)!)!
+            g[y * cellW + x] = Cell(ink: k, tone: l < 0.36 ? 0 : l < 0.58 ? 1 : l < 0.93 ? 2 : 3, depth: z / Float(n))
         } }
-        // Selective outline: silhouette and depth edges get darker versions of their own colour.
-        let src = b
-        for y in 0..<cellH { for x in 0..<cellW where src[x, y].w > 0 {
-            var f: Float = 1
-            if src[x - 1, y].w == 0 || src[x + 1, y].w == 0 || src[x, y + 1].w == 0 { f = 0.6 }
-            else if src[x, y - 1].w == 0 { f = 0.78 }
-            else {
-                let zc = z[y * cellW + x]
-                let zn = min(z[y * cellW + x - 1], z[y * cellW + x + 1], z[(y - 1) * cellW + x])
-                if zc - zn > 4.5 { f = 0.72 }
+        // Remove orphan pixels, the main thing that makes a render look unlike pixel art.
+        for _ in 0..<2 {
+            let src = g
+            for y in 1..<cellH - 1 { for x in 1..<cellW - 1 {
+                guard let c = src[y * cellW + x] else { continue }
+                let near = [src[y * cellW + x - 1], src[y * cellW + x + 1], src[(y - 1) * cellW + x], src[(y + 1) * cellW + x]].compactMap { $0 }
+                if near.count <= 1 { g[y * cellW + x] = nil; continue }
+                if c.ink != .stripe, c.ink != .earInner, !near.contains(where: { $0.ink == c.ink }) { g[y * cellW + x]!.ink = near[0].ink }
+                if !near.contains(where: { $0.tone == c.tone }) { g[y * cellW + x]!.tone = near[0].tone }
+            } }
+        }
+
+        var b = Bitmap(cellW, cellH)
+        for y in 0..<cellH { for x in 0..<cellW {
+            guard let c = at(x, y) else {
+                // Outline sits outside the shape, so thin legs keep their colour.
+                if [at(x - 1, y), at(x + 1, y), at(x, y - 1), at(x, y + 1)].contains(where: { $0 != nil }) { b[x, y] = SIMD4(outline, 1) }
+                continue
             }
-            if f < 1 { let c = src[x, y]; b[x, y] = SIMD4(V3(c.x, c.y, c.z) * f * V3(0.98, 0.95, 1.02), 1) }
+            // Inner line where one part passes in front of another.
+            let near = [at(x - 1, y), at(x + 1, y), at(x, y - 1)].compactMap { $0?.depth }.min() ?? c.depth
+            b[x, y] = SIMD4(tones[c.ink.rawValue][c.depth - near > 5 ? 0 : c.tone], 1)
         } }
-        // Whiskers: one-pixel translucent lines.
-        for sd: Float in [-1, 1] { for (k, dy) in [Float(1.6), -0.2, -2.2].enumerated() {
-            let a = m.headC + m.headB.world(V3(9.4, -3.2 - Float(k) * 0.7, 3.6 * sd) * headScale)
-            let e = m.headC + m.headB.world(V3(7.5, -3.2 + dy * 2.2 - Float(k), 16.5 * sd) * headScale)
-            let steps = 40
-            var last = (-1, -1)
-            for i in 0...steps {
-                let t = Float(i) / Float(steps), p = mix(a, e, t) - V3(0, 2.2 * t * t, 0)
-                let x = Int((dot(p, right) + Float(originX)).rounded(.down))
-                let y = Int((Float(cellH - groundY) - dot(p, up)).rounded(.down))
-                if (x, y) == last || x < 0 || y < 0 || x >= cellW || y >= cellH { continue }
-                last = (x, y)
-                if dot(p, fwd) + 60 > z[y * cellW + x] + 1 { continue }
-                let c = b[x, y], al = mix(0.75, 0.35, t)
-                b[x, y] = c.w > 0 ? SIMD4(mix(V3(c.x, c.y, c.z), V3(1, 1, 1), al * 0.7), 1) : SIMD4(1, 1, 1, al)
+
+        // The face is placed by hand, pixel by pixel.
+        func project(_ v: V3) -> (Int, Int, Bool) {
+            let l = m.headB.world(v), p = m.headC + l * headScale
+            let x = Int((dot(p, right) / unitsPerPixel + Float(originX)).rounded(.down))
+            let y = Int((Float(cellH - groundY) - dot(p, up) / unitsPerPixel).rounded(.down))
+            return (x, y, dot(normalize(l), fwd) < -0.22)
+        }
+        func put(_ x: Int, _ y: Int, _ c: V3) { if at(x, y) != nil { b[x, y] = SIMD4(c, 1) } }
+        let ink0 = outline, side = dot(m.headB.x, right)            // > 0: nose points right on screen
+        let frontal = dot(m.headB.x, fwd) < -0.8
+        for sd: Float in [-1, 1] {
+            let (x, y, visible) = project(V3(8, 1.0, 4.6 * sd))
+            guard visible else { continue }
+            let out = dot(m.headB.z * sd, right) > 0 ? 1 : -1       // away from the nose, on screen
+            if m.pose.eye < 0.25 {
+                if m.pose.happy { put(x - 1, y, ink0); put(x, y - 1, ink0); put(x + 1, y, ink0) }
+                else { put(x - 1, y, ink0); put(x, y, ink0); put(x + 1, y, ink0) }
+            } else if frontal {
+                put(x, y - 1, ink0); put(x + out, y - 1, ink0)
+                put(x, y, ink0); put(x + out, y, blue)
+            } else {
+                let f = side > 0 ? 1 : -1
+                put(x, y - 1, ink0); put(x + f, y - 1, ink0)
+                put(x, y, blue); put(x + f, y, ink0)
             }
-        } }
+        }
+        let (nx, ny, seen) = project(V3(11.8, -1.7, 0))
+        if seen || abs(side) > 0.5 {
+            if frontal {
+                put(nx, ny, pink); put(nx - 1, ny, pink)
+                if m.pose.mouth > 0.5 { put(nx, ny + 2, pink); put(nx - 1, ny + 2, pink) } else { put(nx, ny + 1, tones[Ink.white.rawValue][0]); put(nx - 1, ny + 1, tones[Ink.white.rawValue][0]) }
+            } else {
+                let f = side > 0 ? 1 : -1
+                var x = nx
+                while at(x, ny) == nil, abs(x - nx) < 4 { x -= f }   // snap to the tip of the snout
+                put(x, ny, pink)
+                if m.pose.mouth > 0.5 { put(x - f, ny + 2, pink); put(x - 2 * f, ny + 2, pink) } else { put(x - f, ny + 2, tones[Ink.white.rawValue][0]) }
+            }
+        }
         return b
     }
 }

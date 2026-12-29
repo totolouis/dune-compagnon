@@ -31,7 +31,7 @@ func write(_ b: Bitmap, scale: Int = 1, background: SIMD4<Float>? = nil, to url:
 }
 
 struct SheetAnim: Codable { var name: String, start: Int, count: Int, fps: Double, loop: Bool, stride: Double }
-struct Sheet: Codable { var cellWidth, cellHeight, columns, originX, groundY: Int; var animations: [SheetAnim] }
+struct Sheet: Codable { var cellWidth, cellHeight, columns, originX, groundY: Int; var unitsPerPixel: Double; var animations: [SheetAnim] }
 
 let args = Array(CommandLine.arguments.dropFirst())
 switch args.first {
@@ -48,7 +48,7 @@ case "sprites":
     var atlas = Bitmap(cols * cellW, (total + cols - 1) / cols * cellH)
     var n = 0, meta: [SheetAnim] = []
     for a in anims {
-        meta.append(SheetAnim(name: a.name, start: n, count: a.frames.count, fps: a.fps, loop: a.loop, stride: a.stride))
+        meta.append(SheetAnim(name: a.name, start: n, count: a.frames.count, fps: a.fps, loop: a.loop, stride: a.stride / Double(unitsPerPixel)))
         let frames = a.frames.map(renderer.render)
         // Paws nearer to the viewer land lower on screen: put the lowest one exactly on the ground line.
         let airborne: Set = ["rise", "apex", "fall", "held"]
@@ -61,38 +61,40 @@ case "sprites":
     }
     if only.isEmpty {
         try write(atlas, to: res.appendingPathComponent("cat.png"))
-        try encoder.encode(Sheet(cellWidth: cellW, cellHeight: cellH, columns: cols, originX: originX, groundY: groundY, animations: meta))
+        try encoder.encode(Sheet(cellWidth: cellW, cellHeight: cellH, columns: cols, originX: originX, groundY: groundY, unitsPerPixel: Double(unitsPerPixel), animations: meta))
             .write(to: res.appendingPathComponent("cat.json"))
     }
     let preview = root.appendingPathComponent(".build/preview.png")
-    try write(atlas, scale: only.isEmpty ? 2 : 3, background: SIMD4(0.45, 0.55, 0.62, 1), to: preview)
+    try write(atlas, scale: only.isEmpty ? 3 : 5, background: SIMD4(0.45, 0.55, 0.62, 1), to: preview)
     print("\(n) frames, preview: \(preview.path)")
 case "icon":
     let pal = try JSONDecoder().decode(Palette.self, from: Data(contentsOf: paletteURL))
     var pose = allAnimations().first { $0.name == "look" }!.frames[0]
     pose.viewYaw = 52
     let cat = Renderer(pal).render(pose)
-    // 64x64 pixel art: the bust of the cat on a dusty pink tile, like the rug in the photos.
-    let n = 64
+    // 32x32 pixel art: the bust of the cat on a dusty pink tile, like the rug in the photos.
+    let n = 32
+    let rows = (0..<cellH).filter { y in (0..<cellW).contains { cat[$0, y].w > 0 } }
+    let head = (0..<cellW).filter { x in (rows[0]..<rows[0] + 16).contains { cat[x, $0].w > 0 } }
+    let left = (head.first! + head.last! + 1) / 2 - n / 2, top = rows[0] - 5
     var icon = Bitmap(n, n)
     for y in 0..<n { for x in 0..<n {
-        let d = simd_max(abs(V3(Float(x) - 31.5, Float(y) - 31.5, 0)) - V3(16, 16, 0), V3.zero)
-        guard length(d) < 12 else { continue }
-        let bg = mix(V3(0.93, 0.62, 0.57), V3(0.68, 0.33, 0.34), Float(y) / Float(n))
-        let c = cat[x + 41, y + 25]
+        let d = simd_max(abs(V3(Float(x) - 15.5, Float(y) - 15.5, 0)) - V3(9, 9, 0), V3.zero)
+        guard length(d) < 6 else { continue }
+        let bg = y < 12 ? V3(0.91, 0.60, 0.56) : y < 22 ? V3(0.82, 0.49, 0.47) : V3(0.72, 0.38, 0.38)
+        let c = cat[x + left, y + top]
         icon[x, y] = SIMD4(mix(bg, V3(c.x, c.y, c.z), c.w), 1)
     } }
     let set = root.appendingPathComponent(".build/AppIcon.iconset")
     try FileManager.default.createDirectory(at: set, withIntermediateDirectories: true)
-    var small = Bitmap(32, 32), tiny = Bitmap(16, 16)
-    for (b, f) in [(32, 2), (16, 4)] { for y in 0..<b { for x in 0..<b {
+    var tiny = Bitmap(16, 16)
+    for y in 0..<16 { for x in 0..<16 {
         var s = SIMD4<Float>.zero
-        for j in 0..<f { for i in 0..<f { let c = icon[x * f + i, y * f + j]; s += SIMD4(c.x * c.w, c.y * c.w, c.z * c.w, c.w) } }
-        let v = s.w > 0 ? SIMD4(s.x / s.w, s.y / s.w, s.z / s.w, s.w / Float(f * f)) : .zero
-        if b == 32 { small[x, y] = v } else { tiny[x, y] = v }
-    } } }
-    for (name, b, k) in [("16x16", tiny, 1), ("16x16@2x", small, 1), ("32x32", small, 1), ("32x32@2x", icon, 1), ("128x128", icon, 2),
-                         ("128x128@2x", icon, 4), ("256x256", icon, 4), ("256x256@2x", icon, 8), ("512x512", icon, 8), ("512x512@2x", icon, 16)] {
+        for j in 0..<2 { for i in 0..<2 { let c = icon[x * 2 + i, y * 2 + j]; s += SIMD4(c.x * c.w, c.y * c.w, c.z * c.w, c.w) } }
+        tiny[x, y] = s.w > 0 ? SIMD4(s.x / s.w, s.y / s.w, s.z / s.w, s.w / 4) : .zero
+    } }
+    for (name, b, k) in [("16x16", tiny, 1), ("16x16@2x", icon, 1), ("32x32", icon, 1), ("32x32@2x", icon, 2), ("128x128", icon, 4),
+                         ("128x128@2x", icon, 8), ("256x256", icon, 8), ("256x256@2x", icon, 16), ("512x512", icon, 16), ("512x512@2x", icon, 32)] {
         try write(b, scale: k, to: set.appendingPathComponent("icon_\(name).png"))
     }
 default:

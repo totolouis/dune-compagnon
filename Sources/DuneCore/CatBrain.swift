@@ -55,7 +55,10 @@ public final class CatBrain {
     public private(set) var clock: Double = 0
     /// When false the cat only does what it is told, then sits.
     public var autonomous = true
+    /// Screen points per sprite pixel.
     public var scale: CGFloat
+    /// Screen points per modelling unit (the standing cat is about 25 units tall at the shoulder).
+    public var unit: CGFloat { scale / CGFloat(sheet.unitsPerPixel) }
     public var pointer: CGPoint = .zero
 
     public let sheet: SpriteSheet
@@ -176,11 +179,11 @@ public final class CatBrain {
         perform(pick.0, in: world)
     }
 
-    private var margin: CGFloat { 34 * scale }
+    private var margin: CGFloat { 34 * unit }
 
     private func bounds(in w: World) -> ClosedRange<CGFloat> {
         var lo = w.minX + margin, hi = w.maxX - margin
-        if onDock, let d = w.dock { lo = max(lo, d.minX + 14 * scale); hi = min(hi, d.maxX - 14 * scale) }
+        if onDock, let d = w.dock { lo = max(lo, d.minX + 14 * unit); hi = min(hi, d.maxX - 14 * unit) }
         return lo <= hi ? lo...hi : (lo + hi) / 2...(lo + hi) / 2
     }
 
@@ -199,7 +202,7 @@ public final class CatBrain {
             position.y = w.floor
             position.x = min(max(position.x, w.minX + margin), w.maxX - margin)
             // The Dock is solid: a cat in its way hops on top.
-            if let d = w.dock, position.x > d.minX - 20 * scale, position.x < d.maxX + 20 * scale {
+            if let d = w.dock, position.x > d.minX - 20 * unit, position.x < d.maxX + 20 * unit {
                 switch state {
                 case .crouching: break
                 default: enter(.crouching(remaining: 0.25, toDock: true, x: landingSpot(on: d, w)))
@@ -227,14 +230,14 @@ public final class CatBrain {
     }
 
     private func landingSpot(on d: World.Ledge, _ w: World) -> CGFloat {
-        let inset = min(45 * scale, (d.maxX - d.minX) / 2)
+        let inset = min(45 * unit, (d.maxX - d.minX) / 2)
         return min(max(position.x, d.minX + inset), d.maxX - inset)
     }
 
     private func startJump(in w: World) {
         if onDock, let d = w.dock {
             // Hop off at the nearest side that has floor next to it.
-            let left = d.minX - 60 * scale, right = d.maxX + 60 * scale
+            let left = d.minX - 60 * unit, right = d.maxX + 60 * unit
             let canLeft = left > w.minX + margin, canRight = right < w.maxX - margin
             let goRight = canRight && (!canLeft || d.maxX - position.x < position.x - d.minX)
             guard canLeft || canRight else { return enter(.crouching(remaining: 0.45, toDock: true, x: position.x)) }
@@ -243,8 +246,8 @@ public final class CatBrain {
             enter(.crouching(remaining: 0.45, toDock: true, x: landingSpot(on: d, w)))
         } else {
             // No Dock in sight: a jump for the joy of it.
-            if ahead(in: w) < 130 * scale { facingRight.toggle() }
-            enter(.crouching(remaining: 0.45, toDock: false, x: position.x + (facingRight ? 110 : -110) * scale))
+            if ahead(in: w) < 130 * unit { facingRight.toggle() }
+            enter(.crouching(remaining: 0.45, toDock: false, x: position.x + (facingRight ? 110 : -110) * unit))
         }
         if case .crouching(_, _, let x) = state, abs(x - position.x) > 1 { facingRight = x > position.x }
     }
@@ -252,7 +255,7 @@ public final class CatBrain {
     private func leap(toDock: Bool, x: CGFloat, _ w: World) {
         let targetY = toDock ? (w.dock?.y ?? w.floor) : w.floor
         // Long jumps arc higher.
-        let clearance = 55 * scale + min(abs(x - position.x) * 0.18, 120)
+        let clearance = 55 * unit + min(abs(x - position.x) * 0.18, 120)
         let top = max(position.y, targetY) + clearance
         let vy = sqrt(2 * Self.gravity * (top - position.y))
         let time = vy / Self.gravity + sqrt(2 * (top - targetY) / Self.gravity)

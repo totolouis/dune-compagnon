@@ -25,7 +25,7 @@ final class Companion {
             let m = NSEvent.mouseLocation
             brain.grab()
             // Held by the scruff: the pointer ends up at the back of the neck.
-            grabOffset = CGPoint(x: (brain.facingRight ? 3 : -3) * brain.scale, y: 58 * brain.scale)
+            grabOffset = CGPoint(x: (brain.facingRight ? 3 : -3) * brain.unit, y: 58 * brain.unit)
             brain.drag(to: CGPoint(x: m.x - grabOffset.x, y: m.y - grabOffset.y))
         }
         view.onDrag = { [unowned self] m in brain.drag(to: CGPoint(x: m.x - grabOffset.x, y: m.y - grabOffset.y)); render() }
@@ -104,18 +104,18 @@ final class Companion {
 
     private func burst(_ g: CatView.Glyph, _ n: Int) {
         let w = Double(sprites.sheet.cellWidth)
-        let head = Double(sprites.sheet.originX) + 6
+        let head = Double(sprites.sheet.originX) + 4
         for i in 0..<n {
-            let x = (brain.facingRight ? head : w - head) - 4 + Double(i - n / 2) * 12
-            view.particles.append(.init(glyph: g, x: x, y: 74 + Double(i % 2) * 6, age: -Double(i) * 0.15, life: 1.5))
+            let x = (brain.facingRight ? head : w - head) - 4 + Double(i - n / 2) * 10
+            view.particles.append(.init(glyph: g, x: x, y: 47 + Double(i % 2) * 4, age: -Double(i) * 0.15, life: 1.5))
         }
     }
 
     private func updateParticles(_ dt: Double, now: Double) {
         if case .acting(.sleep, _) = brain.state, now > nextParticle {
             nextParticle = now + 1.6
-            let x = Double(sprites.sheet.originX) + 26
-            view.particles.append(.init(glyph: .zed, x: brain.facingRight ? x : Double(sprites.sheet.cellWidth) - x - 7, y: 46, age: 0, life: 2.6))
+            let x = Double(sprites.sheet.originX) + 16
+            view.particles.append(.init(glyph: .zed, x: brain.facingRight ? x : Double(sprites.sheet.cellWidth) - x - 7, y: 31, age: 0, life: 2.6))
         }
         guard !view.particles.isEmpty else { return }
         // No snoring once awake, no hearts when picked up.
@@ -124,8 +124,8 @@ final class Companion {
         view.particles = view.particles.compactMap { p in
             var q = p
             q.age += dt
-            q.y += dt * 14
-            if p.glyph == .zed { q.x += dt * 4 * sin(q.age * 3) }
+            q.y += dt * 9
+            if p.glyph == .zed { q.x += dt * 3 * sin(q.age * 3) }
             return q.age < q.life ? q : nil
         }
     }

@@ -26,6 +26,8 @@ public struct SpriteSheet: Codable {
     public var columns: Int
     public var originX: Int
     public var groundY: Int
+    /// Size of a sprite pixel in the units the cat was modelled in; distances in the app use those units.
+    public var unitsPerPixel: Double
     public var animations: [Animation]
 
     public func animation(_ name: String) -> Animation {

@@ -155,12 +155,12 @@ func build(_ pose: Pose) -> Model {
 
     // The red butterfly toy from the photos: two wings per side, facing the viewer.
     if let t = p.toy {
-        out.append(.cap(t + V3(0, -2.5, 0), t + V3(0, 2.5, 0), 0.9, 0.9, .toyBlack, k: 0.1, fluff: 0))
+        out.append(.cap(t + V3(0, -2.5, 0), t + V3(0, 2.5, 0), 1.3, 1.3, .toyBlack, k: 0.1, fluff: 0))
         for sd: Float in [-1, 1] {
             let spread = mix(1.0, 0.45, p.flap)
             for (dir, len, r) in [(V3(sd * spread, 0.75, -0.2), Float(6.2), Float(3.3)), (V3(sd * spread * 0.8, -0.7, -0.2), 4, 2.3)] {
                 let d = normalize(dir)
-                var w = Prim.cap(t + d * 1.2, t + d * len, 0.9, r, .toyRed, k: 0.1, fluff: 0)
+                var w = Prim.cap(t + d * 1.2, t + d * (len + 1), 0.9, r, .toyRed, k: 0.1, fluff: 0)
                 let n = normalize(V3(0, 0, 1) - d * d.z)
                 w.basis = Basis(x: d, y: cross(n, d), z: n); w.flat = 3
                 out.append(w)

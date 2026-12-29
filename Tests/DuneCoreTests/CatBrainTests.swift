@@ -10,7 +10,7 @@ final class CatBrainTests: XCTestCase {
 
     func cat(at x: CGFloat = 200, autonomous: Bool = false) -> CatBrain {
         var seed: UInt64 = 42
-        let c = CatBrain(sheet: sheet, position: CGPoint(x: x, y: 0), scale: 1.5) {
+        let c = CatBrain(sheet: sheet, position: CGPoint(x: x, y: 0), scale: 2) {
             seed = seed &* 6364136223846793005 &+ 1442695040888963407
             return Double(seed >> 33) / Double(1 << 31)
         }

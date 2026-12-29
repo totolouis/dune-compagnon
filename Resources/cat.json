@@ -38,7 +38,7 @@
       "loop" : true,
       "name" : "walk",
       "start" : 32,
-      "stride" : 24.19354820251465
+      "stride" : 15.120967401251683
     },
     {
       "count" : 8,
@@ -46,7 +46,7 @@
       "loop" : true,
       "name" : "run",
       "start" : 40,
-      "stride" : 78
+      "stride" : 48.749999273568406
     },
     {
       "count" : 2,
@@ -129,9 +129,10 @@
       "stride" : 0
     }
   ],
-  "cellHeight" : 104,
-  "cellWidth" : 128,
+  "cellHeight" : 65,
+  "cellWidth" : 80,
   "columns" : 8,
-  "groundY" : 8,
-  "originX" : 66
+  "groundY" : 5,
+  "originX" : 41,
+  "unitsPerPixel" : 1.600000023841858
 }

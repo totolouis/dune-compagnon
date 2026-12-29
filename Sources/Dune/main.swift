@@ -8,7 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var item: NSStatusItem!
     private var panel: TestPanel?
     private let keys = HotKeys()
-    private let sizes: [(String, CGFloat)] = [("Small", 1), ("Medium", 1.5), ("Large", 2), ("Huge", 3)]
+    private let sizes: [(String, CGFloat)] = [("Small", 1.5), ("Medium", 2), ("Large", 3), ("Huge", 4)]
 
     func applicationDidFinishLaunching(_ n: Notification) {
         guard let dir = Sprites.locate(), let sprites = try? Sprites(directory: dir) else {
@@ -18,8 +18,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             a.runModal()
             return NSApp.terminate(nil)
         }
-        let saved = UserDefaults.standard.double(forKey: "size")
-        companion = Companion(sprites: sprites, scale: saved >= 1 && saved <= 3 ? saved : 1.5)
+        let saved = UserDefaults.standard.double(forKey: "pixelSize")
+        companion = Companion(sprites: sprites, scale: saved >= 1.5 && saved <= 4 ? saved : 2)
         companion.view.contextMenu = { [unowned self] in makeMenu() }
         keys.onAction = { [unowned self] in companion.perform($0) }
 
@@ -81,7 +81,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func act(_ i: NSMenuItem) { if let r = i.representedObject as? String, let a = CatAction(rawValue: r) { companion.perform(a) } }
     @objc private func resize(_ i: NSMenuItem) {
         guard let s = i.representedObject as? CGFloat else { return }
-        UserDefaults.standard.set(Double(s), forKey: "size")
+        UserDefaults.standard.set(Double(s), forKey: "pixelSize")
         companion.setScale(s)
     }
     @objc private func toggleTest() { setTestMode(panel == nil) }
