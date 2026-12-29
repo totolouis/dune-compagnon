@@ -1,7 +1,7 @@
 import Foundation
 import simd
 
-let cellW = 80, cellH = 65, groundY = 5, originX = 41
+let cellW = 92, cellH = 72, groundY = 5, originX = 52
 /// Cat-space units covered by one sprite pixel.
 let unitsPerPixel: Float = 1.6
 private let SS = 6

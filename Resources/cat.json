@@ -129,10 +129,10 @@
       "stride" : 0
     }
   ],
-  "cellHeight" : 65,
-  "cellWidth" : 80,
+  "cellHeight" : 72,
+  "cellWidth" : 92,
   "columns" : 8,
   "groundY" : 5,
-  "originX" : 41,
+  "originX" : 52,
   "unitsPerPixel" : 1.600000023841858
 }

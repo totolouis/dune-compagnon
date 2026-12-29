@@ -124,7 +124,7 @@ func build(_ pose: Pose) -> Model {
             let u = 1 - t
             return root * (u * u * u) + q[0] * (3 * u * u * t) + q[1] * (3 * u * t * t) + q[2] * (t * t * t)
         }
-        func r(_ t: Float) -> Float { 2.2 + 2.9 * sin(.pi * pow(t, 1.1) * 0.86) }
+        func r(_ t: Float) -> Float { 2.2 + 3.2 * sin(.pi * pow(t, 1.1) * 0.86) }
         for i in 0..<n {
             let t0 = Float(i) / Float(n), t1 = Float(i + 1) / Float(n)
             out.append(.cap(bez(t0), bez(t1), r(t0), r(t1), .tail, k: 2, fluff: 0.5, u: (t0, t1)))
@@ -138,26 +138,28 @@ func build(_ pose: Pose) -> Model {
             let from = bez(t) + across * r(t) * 0.35
             var to = from + normalize(across + d * lean) * (len + r(t) * 0.65)
             if grounded { to.y = max(to.y, 1.5) }
-            out.append(.cap(from, to, w, 0.75, .lock, k: 0.6, fluff: 0, u: (t, shade)))
+            out.append(.cap(from, to, w, 1.1, .lock, k: 0.6, fluff: 0, u: (t, shade)))
         }
         let sideways = V3(-0.71, 0.71, 0)
-        for i in 0..<6 {
+        for i in 0..<7 {
             if p.curled, i < 2 { continue }      // the root is tucked under the body
-            let t = 0.1 + 0.155 * Float(i), full = 0.5 + 0.5 * sin(.pi * min(1, t * 0.95 + 0.05))
+            let t = 0.08 + 0.135 * Float(i)
+            let full = 0.36 + 0.64 * sin(.pi * min(1, t * 0.98 + 0.02))   // fullest in the middle
+            let sweep = 0.85 + 1.9 * t                                     // hair lies flatter towards the tip
             let d = normalize(bez(min(1, t + 0.04)) - bez(max(0, t - 0.04)))
             let n = abs(d.z) > 0.9 ? sideways : normalize(V3(-d.y, d.x, 0))
-            let long: Float = i % 2 == 0 ? 1 : 0.8
-            lock(t, n, 12.5 * full * long, 1.45, 3.5, i % 2 == 0 ? 0 : 1)
-            lock(t + 0.075, -n, 13.5 * full * (1.8 - long), 1.4, 3.6, i % 2 == 0 ? 1 : 0)
+            let long: Float = i % 2 == 0 ? 1 : 0.82
+            lock(t, n, 18 * full * long, sweep, 4.2 * full + 0.5, i % 2 == 0 ? 0 : 1)
+            lock(t + 0.065, -n, 15 * full * (1.82 - long), sweep * 0.55, 3.9 * full + 0.5, i % 2 == 0 ? 1 : 0)
             // Strands lying on top, towards the viewer, leaning left and right in turn.
-            lock(t + 0.03, normalize(V3(0, 0, 1) + n * (i % 2 == 0 ? 0.9 : -0.9)), 10 * full, 1.9, 2.5, i % 2 == 0 ? 1 : 0)
+            lock(t + 0.03, normalize(V3(0, 0, 1) + n * (i % 2 == 0 ? 1.1 : -1.1)), 14 * full, sweep + 0.3, 2.7, i % 2 == 0 ? 1 : 0)
         }
         // The tip splits into a few strands.
         let e = normalize(bez(1) - bez(0.93)), en = normalize(V3(-e.y, e.x, 0.001))
-        for (a, len) in [(Float(0.05), Float(9.5)), (0.55, 7.5), (-0.5, 7)] {
+        for (a, len) in [(Float(0.05), Float(11)), (0.45, 7.5), (-0.4, 8)] {
             var to = bez(1) + normalize(e + en * a) * len
             if grounded { to.y = max(to.y, 1.5) }
-            out.append(.cap(bez(0.96), to, 3.4, 0.75, .lock, k: 0.6, fluff: 0, u: (1, a > 0.5 ? 1 : 0)))
+            out.append(.cap(bez(0.96), to, 3.8, 0.9, .lock, k: 0.6, fluff: 0, u: (1, a > 0.5 ? 1 : 0)))
         }
     }
 

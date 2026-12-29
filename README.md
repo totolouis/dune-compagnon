@@ -45,7 +45,7 @@ macOS does not tell apps where the Dock is. Dune estimates it from your Dock set
 
 ## How the sprites are made
 
-`SpriteForge` measures the coat colours in the photos and poses a small 3D cat, then turns each pose into 80×65 pixel art: one flat colour per pixel, four tones per area, no stray pixels, a dark outline, and eyes, nose and mouth placed pixel by pixel.
+`SpriteForge` measures the coat colours in the photos and poses a small 3D cat, then turns each pose into 92×72 pixel art: one flat colour per pixel, four tones per area, no stray pixels, a dark outline, and eyes, nose and mouth placed pixel by pixel.
 
 ```bash
 Scripts/sprites.sh              # rebuild the sheet and icon
