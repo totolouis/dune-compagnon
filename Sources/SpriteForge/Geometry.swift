@@ -33,7 +33,7 @@ struct Basis {
     }
 }
 
-enum Mat { case body, chest, head, ear, leg, paw, tail, nose, toyRed, toyBlack }
+enum Mat { case body, chest, head, ear, leg, paw, tail, lock, nose, toyRed, toyBlack }
 
 struct Prim {
     enum Shape { case capsule, ellipsoid }

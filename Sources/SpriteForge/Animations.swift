@@ -33,7 +33,7 @@ private func facing(_ sway: Float = 0) -> Pose {
     p.viewYaw = 58
     p.yaw = 30; p.pitch = 2
     p.head = V3(11, 42, 2)
-    p.tail = [V3(-10, -4, -12), V3(-14, 0, -26), V3(-6, 14 + sway * 3, -30)]
+    p.tail = [V3(-8, -5, -14), V3(-10, -4, -34), V3(-2, 13 + sway * 2, -37)]
     return p
 }
 
@@ -112,7 +112,7 @@ func allAnimations() -> [Anim] {
         // Front paws reach forward while the rear paws push back.
         (p.frontN, p.frontToeN) = paw(16, 0, 4.5); (p.frontF, p.frontToeF) = paw(16, 0.09, -4.5)
         (p.rearN, p.rearToeN) = paw(-18, 0.5, 5); (p.rearF, p.rearToeF) = paw(-18, 0.41, -5)
-        p.tail = [V3(-12, 3, 0), V3(-22, 5 + 3 * flex, 0), V3(-32, 9 + 5 * sin(t * 2 * .pi), 0)]
+        p.tail = [V3(-12, 3, 0), V3(-22, 5 + 3 * flex, 0), V3(-29, 9 + 5 * sin(t * 2 * .pi), 0)]
         return p
     }))
 

@@ -17,7 +17,7 @@ struct Bitmap {
 }
 
 /// Flat areas of colour. Each one has four tones and nothing in between.
-enum Ink: Int, CaseIterable { case white, coat, saddle, dark, grey, stripe, earInner, red, black }
+enum Ink: Int, CaseIterable { case white, coat, saddle, dark, smoke, grey, stripe, earInner, red, black }
 
 struct Renderer {
     private let tones: [[V3]]
@@ -35,7 +35,8 @@ struct Renderer {
             case .white: return ramp(white, [0.68, 0.85, 1.0, 1.05])
             case .coat: return ramp(mix(p["beige"], p["saddle"], 0.25) * 1.04)
             case .saddle: return ramp(mix(p["saddle"], p["beige"], 0.3))
-            case .dark: return ramp(p["tail"] * 1.12, [0.72, 1.0, 1.35, 1.6])
+            case .dark: return ramp(p["tail"] * 1.05, [0.66, 0.88, 1.15, 1.4])
+            case .smoke: return ramp(mix(p["tail"], p["face"], 0.33), [0.85, 1.0, 1.12, 1.25])
             case .grey: return ramp(mix(p["face"], p["leg"], 0.5) * 0.98)
             case .stripe: return ramp(mix(p["tail"], p["mask"], 0.25), [0.8, 0.95, 1.1, 1.2])
             case .earInner: return ramp(mix(p["ear"], p["nose"], 0.5))
@@ -66,6 +67,12 @@ struct Renderer {
         case .tail:
             let u = mix(pr.u0, pr.u1, sat(q.x / len)) + tuft * 0.2
             return u < 0.12 ? .coat : u < 0.3 ? .saddle : .dark
+        case .lock:
+            // Pale fluff near the body, then dark locks with lighter ends.
+            let tip = sat(q.x / len)
+            if pr.u0 < 0.2 { return tip > 0.4 ? .white : .coat }
+            if pr.u0 < 0.36 { return pr.u1 > 0.5 || tip > 0.6 ? .coat : .saddle }
+            return tip > (pr.u1 > 0.5 ? 0.38 : 0.8) ? .smoke : .dark
         case .ear:
             let along = dot(p - pr.a, pr.basis.x) / len
             let across = abs(dot(p - pr.a, pr.basis.y)) / max(5 * (1 - along), 0.4)
@@ -108,8 +115,7 @@ struct Renderer {
             // Fur only shapes the silhouette: a few big tufts, never surface noise.
             if fur, d < 5, fl > 0.6 {
                 let pr = m.prims[id], q = pr.basis.local(p - pr.a)
-                let ragged: Float = pr.mat == .tail ? 1.5 : 1
-                d -= fl * ragged * (noise(V3(q.x * 0.14 + pr.u0 * 6, q.y * 0.3, q.z * 0.3)) * 1.5 - 0.65)
+                d -= fl * (noise(V3(q.x * 0.14 + pr.u0 * 6, q.y * 0.3, q.z * 0.3)) * 1.5 - 0.65)
             }
             return (d, id)
         }
@@ -176,7 +182,7 @@ struct Renderer {
             for y in 1..<cellH - 1 { for x in 1..<cellW - 1 {
                 guard let c = src[y * cellW + x] else { continue }
                 let near = [src[y * cellW + x - 1], src[y * cellW + x + 1], src[(y - 1) * cellW + x], src[(y + 1) * cellW + x]].compactMap { $0 }
-                if near.count <= 1 { g[y * cellW + x] = nil; continue }
+                if near.isEmpty || (near.count == 1 && c.ink != .smoke && c.ink != .dark) { g[y * cellW + x] = nil; continue }
                 if c.ink != .stripe, c.ink != .earInner, !near.contains(where: { $0.ink == c.ink }) { g[y * cellW + x]!.ink = near[0].ink }
                 if !near.contains(where: { $0.tone == c.tone }) { g[y * cellW + x]!.tone = near[0].tone }
             } }
