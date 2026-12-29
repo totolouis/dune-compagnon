@@ -1,0 +1,137 @@
+{
+  "animations" : [
+    {
+      "count" : 8,
+      "fps" : 6,
+      "loop" : true,
+      "name" : "stand",
+      "start" : 0,
+      "stride" : 0
+    },
+    {
+      "count" : 8,
+      "fps" : 5,
+      "loop" : true,
+      "name" : "sit",
+      "start" : 8,
+      "stride" : 0
+    },
+    {
+      "count" : 10,
+      "fps" : 5,
+      "loop" : true,
+      "name" : "look",
+      "start" : 16,
+      "stride" : 0
+    },
+    {
+      "count" : 6,
+      "fps" : 6,
+      "loop" : true,
+      "name" : "pet",
+      "start" : 26,
+      "stride" : 0
+    },
+    {
+      "count" : 8,
+      "fps" : 11,
+      "loop" : true,
+      "name" : "walk",
+      "start" : 32,
+      "stride" : 24.19354820251465
+    },
+    {
+      "count" : 8,
+      "fps" : 16,
+      "loop" : true,
+      "name" : "run",
+      "start" : 40,
+      "stride" : 78
+    },
+    {
+      "count" : 2,
+      "fps" : 9,
+      "loop" : true,
+      "name" : "crouch",
+      "start" : 48,
+      "stride" : 0
+    },
+    {
+      "count" : 2,
+      "fps" : 8,
+      "loop" : false,
+      "name" : "rise",
+      "start" : 50,
+      "stride" : 0
+    },
+    {
+      "count" : 1,
+      "fps" : 8,
+      "loop" : false,
+      "name" : "apex",
+      "start" : 52,
+      "stride" : 0
+    },
+    {
+      "count" : 1,
+      "fps" : 8,
+      "loop" : false,
+      "name" : "fall",
+      "start" : 53,
+      "stride" : 0
+    },
+    {
+      "count" : 2,
+      "fps" : 10,
+      "loop" : false,
+      "name" : "land",
+      "start" : 54,
+      "stride" : 0
+    },
+    {
+      "count" : 6,
+      "fps" : 3,
+      "loop" : true,
+      "name" : "sleep",
+      "start" : 56,
+      "stride" : 0
+    },
+    {
+      "count" : 6,
+      "fps" : 7,
+      "loop" : true,
+      "name" : "groom",
+      "start" : 62,
+      "stride" : 0
+    },
+    {
+      "count" : 7,
+      "fps" : 5,
+      "loop" : false,
+      "name" : "stretch",
+      "start" : 68,
+      "stride" : 0
+    },
+    {
+      "count" : 8,
+      "fps" : 9,
+      "loop" : true,
+      "name" : "play",
+      "start" : 75,
+      "stride" : 0
+    },
+    {
+      "count" : 4,
+      "fps" : 5,
+      "loop" : true,
+      "name" : "held",
+      "start" : 83,
+      "stride" : 0
+    }
+  ],
+  "cellHeight" : 104,
+  "cellWidth" : 128,
+  "columns" : 8,
+  "groundY" : 8,
+  "originX" : 66
+}

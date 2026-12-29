@@ -1,0 +1,7 @@
+.build/
+build/
+.DS_Store
+*.xcodeproj
+.swiftpm/
+# Pictures of the inside of a home: kept on this Mac only
+Photos/*.jpg
